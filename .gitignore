@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+build/
+dist/
+out/
+output/
+.venv/
+venv/
+*.spec
+*.zip

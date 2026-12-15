@@ -1,0 +1,5 @@
+numpy
+lameenc
+miniaudio
+matplotlib
+pyinstaller
