@@ -127,8 +127,12 @@ class App(tk.Tk):
         return f
 
     # ---------------- helpers -----------------------------------------------
+    def _message(self):
+        """Message text without the Enter key(s) pressed at the end."""
+        return self.msg.get("1.0", "end-1c").rstrip("\r\n")
+
     def _update_count(self):
-        n = len(self.msg.get("1.0", "end-1c").encode("utf-8"))
+        n = len(self._message().encode("utf-8"))
         self.count.config(text=f"{n} / {codec.MAX_PAYLOAD} bytes",
                           foreground="red" if n > codec.MAX_PAYLOAD else "gray")
 
@@ -154,7 +158,7 @@ class App(tk.Tk):
     # ---------------- actions -----------------------------------------------
     def on_hide(self):
         cover, key, out = self.cover.get(), self.key.get(), self.stego_out.get()
-        message = self.msg.get("1.0", "end-1c")
+        message = self._message()
         if not message.strip():
             messagebox.showinfo("Secret message", "Type the message you want to hide first.")
             return
@@ -244,7 +248,7 @@ class App(tk.Tk):
 
     def on_eval(self):
         cover, key = self.cover.get(), self.key.get()
-        message = self.msg.get("1.0", "end-1c")
+        message = self._message()
         log = self.eval_log
         if not message.strip():
             messagebox.showinfo("Secret message", "Type a message in tab 1 first.")
