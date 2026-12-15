@@ -59,6 +59,17 @@ class XorShift32:
         return (2 * bits - 1).astype(np.int8)                          # 0/1 -> -1/+1
 
 
+def permutation(key: str, salt: str, n: int) -> np.ndarray:
+    """Key-dependent random permutation of 0..n-1 (Fisher-Yates shuffle with xorshift32).
+    Used as an interleaver: spreads bursts of MP3 errors over the whole frame."""
+    g = XorShift32(key_to_seed(key, salt))
+    p = list(range(n))
+    for i in range(n - 1, 0, -1):
+        j = g.next_u32() % (i + 1)
+        p[i], p[j] = p[j], p[i]
+    return np.array(p, dtype=np.int64)
+
+
 def pn_sequence(key: str, salt: str, n_chips: int) -> np.ndarray:
     """+/-1 chip sequence of length n_chips for (key, salt)."""
     return XorShift32(key_to_seed(key, salt)).chips(n_chips)

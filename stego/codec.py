@@ -3,8 +3,8 @@ Spread-spectrum embedding and blind extraction  (CORE - written from scratch)
 
 Idea (Direct-Sequence Spread Spectrum + host-interference cancellation):
 
-  * Every message bit b in {-1,+1} is spread over BIT_LEN audio samples by
-    multiplying it with a key-dependent pseudo-random +/-1 waveform u[n].
+  * Every (coded) message bit b in {-1,+1} is spread over BIT_LEN audio samples by
+    multiplying it with a key-dependent pseudo-random waveform u[n].
   * A plain additive watermark  s = x + a*b*u  is hard to decode blindly because
     the song x itself "leaks" into the correlation  <s,u>.  So we use the
     Improved Spread Spectrum rule (Malvar & Florencio, 2003):
@@ -15,24 +15,28 @@ Idea (Direct-Sequence Spread Spectrum + host-interference cancellation):
     <s,u>/N = a*b (+ attack noise), so the song barely disturbs the decision.
   * a is scaled with the local loudness of the song (louder part -> stronger
     watermark, quiet part -> weaker) and the total watermark power is fixed so
-    the SNR is >= TARGET_SNR_DB.
+    the SNR is TARGET_SNR_DB.
+  * The payload + CRC is protected by a K=7 rate-1/2 convolutional code
+    (stego/fec.py) and decoded with a soft-decision Viterbi decoder, so the
+    message survives MP3 even on loud real songs.
 
 Frame layout (repeated until the song ends; decoder soft-combines all copies):
 
-    | SYNC (32 known bits) | LENGTH (8 bits, 4x longer) | PAYLOAD (8*L bits) | CRC-16 |
+    | SYNC (32 known bits) | LENGTH (8 bits, 4x longer) | CODED( PAYLOAD 8*L bits + CRC-16 ) |
 
 Blind decoding needs only: stego audio + secret key + the constants below.
 """
 import numpy as np
 
 from .crc import crc16
-from .prng import pn_samples, pn_sequence
+from .fec import coded_length, conv_encode, viterbi_decode
+from .prng import permutation, pn_samples, pn_sequence
 from .xcorr import block_correlation, sync_search
 
 # ---- predefined system parameters (shared by encoder and decoder) ----------
-CHIP_SHAPE = (1, 1, 1, -1, -1, -1)   # zero-mean chip waveform, energy centred ~7 kHz @ 44.1 kHz
+CHIP_SHAPE = (1, 1, -1, -1)   # zero-mean chip waveform, energy centred ~11 kHz @ 44.1 kHz (above the loud part of real songs)
 CHIP_LEN = len(CHIP_SHAPE)     # samples per chip
-CHIPS_PER_BIT = 384            # chips per bit  (processing gain) -> 2304 samples/bit
+CHIPS_PER_BIT = 576            # chips per bit  (processing gain) -> 2304 samples/bit
 BIT_LEN = CHIP_LEN * CHIPS_PER_BIT   # samples per bit
 SYNC_BITS = 32
 HEADER_BITS = 8
@@ -68,6 +72,10 @@ def sync_pattern(key: str) -> np.ndarray:
     return pn_sequence(key, "sync", SYNC_BITS).astype(np.float64)
 
 
+def n_info_bits(payload_len: int) -> int:
+    return 8 * payload_len + CRC_BITS
+
+
 def frame_layout(payload_len: int):
     """List of (offset, length, field, index) inside one frame, and frame length."""
     segs, pos = [], 0
@@ -75,7 +83,7 @@ def frame_layout(payload_len: int):
         segs.append((pos, BIT_LEN, "sync", i)); pos += BIT_LEN
     for i in range(HEADER_BITS):
         segs.append((pos, BIT_LEN * HEADER_SPREAD, "hdr", i)); pos += BIT_LEN * HEADER_SPREAD
-    for i in range(8 * payload_len + CRC_BITS):
+    for i in range(coded_length(n_info_bits(payload_len))):
         segs.append((pos, BIT_LEN, "data", i)); pos += BIT_LEN
     return segs, pos
 
@@ -102,6 +110,11 @@ def _all_segments(payload_len: int, n: int):
     return out, flen
 
 
+def _payload_info_bits(payload: bytes) -> np.ndarray:
+    return np.concatenate([bytes_to_bits(payload),
+                           int_to_bits(crc16(bytes([len(payload)]) + payload), CRC_BITS)])
+
+
 # ---- encoder ----------------------------------------------------------------
 def embed(samples: np.ndarray, fs: int, message: str, key: str,
           target_snr_db: float = TARGET_SNR_DB):
@@ -122,15 +135,18 @@ def embed(samples: np.ndarray, fs: int, message: str, key: str,
     if START + flen > n:
         need = (START + flen) / fs
         raise ValueError(f"Audio too short: a {len(payload)}-byte message needs at least "
-                         f"{need:.1f} s, the file has {n / fs:.1f} s.")
+                         f"{need:.1f} s, the file has {n / fs:.1f} s. "
+                         f"Use a longer song or a shorter message.")
 
+    info_bits = _payload_info_bits(payload)
+    coded = conv_encode(info_bits)
+    # interleave: transmitted bit i is coded bit perm[i] (bursts -> scattered errors)
+    coded = coded[permutation(key, "interleave", len(coded))]
     # bits of each field in {-1,+1}
     field_bits = {
         "sync": sync_pattern(key),
         "hdr": 2.0 * int_to_bits(len(payload), HEADER_BITS) - 1,
-        "data": 2.0 * np.concatenate([
-            bytes_to_bits(payload),
-            int_to_bits(crc16(bytes([len(payload)]) + payload), CRC_BITS)]) - 1,
+        "data": 2.0 * coded - 1,
     }
     u = pn_samples(key, n, CHIP_SHAPE)
 
@@ -164,7 +180,7 @@ def embed(samples: np.ndarray, fs: int, message: str, key: str,
     y = np.clip(np.round(x + w[:, None]), -32768, 32767).astype(np.int16)
     if np.asarray(samples).ndim == 1:
         y = y[:, 0]
-    copies = sum(1 for seg in segs if seg[2] == "data" and seg[3] == 0)
+    copies = sum(1 for seg in segs if seg[2] == "data" and seg[3] == len(coded) - 1)
     info = {
         "payload_bytes": len(payload),
         "frame_seconds": flen / fs,
@@ -172,7 +188,8 @@ def embed(samples: np.ndarray, fs: int, message: str, key: str,
         "gain": c,
         "lambda": lam,
         "snr_db": snr_db(samples, y),
-        "data_bits": field_bits["data"] > 0,
+        "data_bits": info_bits > 0,        # payload + CRC (what the user gets back)
+        "coded_bits": coded > 0,           # what is actually transmitted (interleaved order)
     }
     return y, info
 
@@ -183,95 +200,113 @@ def extract(samples: np.ndarray, fs: int, key: str):
     mono = _to_mono(samples)
     n = len(mono)
     u = pn_samples(key, n + LAG_MAX + BIT_LEN, CHIP_SHAPE)
+    pattern = sync_pattern(key)
 
-    # 1) synchronisation by cross-correlation with the known sync sequence
-    sync_ref = u[START:START + SYNC_BITS * BIT_LEN] * np.repeat(sync_pattern(key), BIT_LEN)
+    # 1) coarse synchronisation by cross-correlation with the known sync sequence
+    sync_ref = u[START:START + SYNC_BITS * BIT_LEN] * np.repeat(pattern, BIT_LEN)
     lags = np.arange(LAG_MIN, LAG_MAX + 1)
     offset, scores = sync_search(mono, sync_ref, START, lags, BIT_LEN)
     sync_t = float(scores.max())
 
-    # 2) fine alignment: the peak can be off by a sample after filtering, so decode at
-    #    the best lag and its neighbours and keep the one whose CRC checks (else the
-    #    one with the strongest despread values)
+    # 2) fine alignment: the t-score peak can be a sample or two off after MP3/LPF.
+    #    At the exact lag the host was cancelled, so the mean sync correlation is
+    #    largest there. Try the neighbours in that order until the CRC checks.
+    def sync_mean(d):
+        return float(np.mean(block_correlation(mono, sync_ref, START + d, BIT_LEN)))
+    cands = sorted(range(offset - 3, offset + 4), key=sync_mean, reverse=True)
+
     best = None
-    order = sorted(range(-3, 4), key=lambda d: (abs(d), d))
-    for d in order:
-        res = _decode_at(mono, u, offset + d)
-        strength = float(np.mean(np.abs(res["soft"])))
+    for d in cands[:4]:
+        res = _decode_at(mono, u, d, key)
         if res["crc_ok"]:
             best = res
             break
-        if best is None or strength > best["_strength"]:
-            res["_strength"] = strength
+        if best is None:
             best = res
-    best.pop("_strength", None)
     best.update({"sync_t": sync_t, "sync_scores": (lags, scores), "coarse_offset": offset})
     return best
 
 
-def _decode_at(mono: np.ndarray, u: np.ndarray, offset: int):
-    """Despread header + data assuming the stego signal is shifted by `offset` samples."""
+def _decode_at(mono: np.ndarray, u: np.ndarray, offset: int, key: str):
+    """Despread length + data assuming the stego signal is shifted by `offset` samples."""
     n = len(mono)
-    # aligned signal: r[n] = mono[n + offset]
-    r = np.zeros(n)
+    r = np.zeros(n)                       # aligned signal: r[n] = mono[n + offset]
     if offset >= 0:
         r[:n - offset] = mono[offset:]
     else:
         r[-offset:] = mono[:n + offset]
+    usable = n - max(offset, 0)
+    # same loudness floor as the encoder, so near-silent parts (intro / fade-out)
+    # cannot blow up the 1/rms weights
+    rms_floor = max(0.1 * np.sqrt(np.mean(mono ** 2)), 4.0)
 
-    def soft_values(payload_len):
-        """Despread every segment, weight by 1/local-rms, sum over frame copies."""
-        segs, _ = _all_segments(payload_len, n - max(offset, 0))
-        hdr = np.zeros(HEADER_BITS)
-        data = np.zeros(8 * payload_len + CRC_BITS)
-        raw = []                                   # (index, single-copy value) for raw BER
+    def despread(s, ln):
+        seg = r[s:s + ln]
+        corr = np.sum(seg * u[s:s + ln]) / ln        # despreading = zero-lag correlation
+        rms = max(np.sqrt(np.mean(seg ** 2)), rms_floor)
+        return corr, corr / rms                      # raw value, value weighted by 1/rms
+
+    # 2a) length field: frame copies sit at different places for every possible length,
+    #     so test every length 1..128 and keep the ones whose header copies agree best.
+    hdr_len = BIT_LEN * HEADER_SPREAD
+    hdr_cache = {}
+
+    def header_soft(L):
+        segs, _ = _all_segments(L, usable)
+        h = np.zeros(HEADER_BITS)
+        k_copies = 0
         for s, ln, field, idx, k in segs:
-            if field == "sync":
-                continue
-            seg = r[s:s + ln]
-            corr = np.sum(seg * u[s:s + ln]) / ln       # despreading = correlation
-            rms = max(np.sqrt(np.mean(seg ** 2)), 1.0)
             if field == "hdr":
-                hdr[idx] += corr / rms
-            else:
-                data[idx] += corr / rms
-                raw.append((idx, corr))
-        return hdr, data, raw
+                if s not in hdr_cache:
+                    hdr_cache[s] = despread(s, ln)[1]
+                h[idx] += hdr_cache[s]
+                k_copies += idx == 0
+        return h, max(k_copies, 1)
 
-    # 2) length header (first copy), then refine using all copies
-    hdr0 = np.zeros(HEADER_BITS)
-    for i in range(HEADER_BITS):
-        s = START + SYNC_BITS * BIT_LEN + i * BIT_LEN * HEADER_SPREAD
-        hdr0[i] = np.sum(r[s:s + BIT_LEN * HEADER_SPREAD] * u[s:s + BIT_LEN * HEADER_SPREAD])
-    length = int("".join("1" if v > 0 else "0" for v in hdr0), 2)
-    seen = set()
-    for _ in range(4):
-        length = min(max(length, 1), MAX_PAYLOAD)
-        if length in seen:
+    scored = []
+    for L in range(1, MAX_PAYLOAD + 1):
+        if START + frame_layout(L)[1] > usable:
             break
-        seen.add(length)
-        hdr, data, raw = soft_values(length)
-        new_len = int("".join("1" if v > 0 else "0" for v in hdr), 2)
-        if new_len == length:
-            break
-        length = new_len
-    length = min(max(length, 1), MAX_PAYLOAD)
-    hdr, data, raw = soft_values(length)
+        h, kc = header_soft(L)
+        sign = 2.0 * int_to_bits(L, HEADER_BITS) - 1
+        scored.append((float(np.sum(h * sign)) / np.sqrt(kc), L))
+    scored.sort(reverse=True)
+    if not scored:
+        scored = [(0.0, 1)]
 
-    # 3) decisions + CRC check
-    bits = (data > 0).astype(np.int8)
-    payload = bits_to_bytes(bits[:8 * length])
-    crc_rx = int("".join(str(b) for b in bits[8 * length:]), 2)
-    crc_ok = crc_rx == crc16(bytes([length]) + payload)
-    return {
-        "message": payload.decode("utf-8", errors="replace"),
-        "crc_ok": bool(crc_ok),
-        "length": length,
-        "offset": offset,
-        "soft": data,
-        "bits": bits,
-        "raw": raw,
-    }
+    # 2b) data: despread, soft-combine copies, Viterbi decode, check CRC
+    result = None
+    for _, L in scored[:3]:
+        segs, _ = _all_segments(L, usable)
+        n_coded = coded_length(n_info_bits(L))
+        soft = np.zeros(n_coded)
+        raw = []
+        for s, ln, field, idx, k in segs:
+            if field != "data":
+                continue
+            corr, wcorr = despread(s, ln)
+            soft[idx] += wcorr
+            raw.append((idx, corr))
+        deint = np.zeros(n_coded)
+        deint[permutation(key, "interleave", n_coded)] = soft      # undo the interleaver
+        bits = viterbi_decode(deint, n_info_bits(L))
+        payload = bits_to_bytes(bits[:8 * L])
+        crc_rx = int("".join(str(b) for b in bits[8 * L:]), 2)
+        crc_ok = crc_rx == crc16(bytes([L]) + payload)
+        res = {
+            "message": payload.decode("utf-8", errors="replace"),
+            "crc_ok": bool(crc_ok),
+            "length": L,
+            "offset": offset,
+            "soft": soft,          # combined soft values of the coded bits (plotted in the GUI)
+            "bits": bits,          # decoded payload + CRC bits
+            "raw": raw,            # (coded index, single-copy value) for the raw BER
+        }
+        if crc_ok:
+            return res
+        if result is None:
+            result = res
+    return result
 
 
 # ---- metrics ----------------------------------------------------------------
@@ -284,16 +319,22 @@ def snr_db(original: np.ndarray, modified: np.ndarray) -> float:
     return float("inf") if noise == 0 else float(10 * np.log10(np.sum(x[:m] ** 2) / noise))
 
 
-def ber(true_bits, result) -> dict:
-    """Bit error rate of the final decision, and of a single copy (before combining)."""
-    t = np.asarray(true_bits, dtype=bool)
-    m = min(len(t), len(result["bits"]))
-    final_err = int(np.sum(t[:m] != (result["bits"][:m] > 0))) + abs(len(t) - len(result["bits"]))
+def ber(info: dict, result: dict) -> dict:
+    """final BER: decoded payload+CRC bits vs the truth (after combining + Viterbi).
+    raw BER: single-copy hard decisions of the transmitted (coded) bits, before any
+    combining or error correction - this is the 'channel' error rate."""
+    t = np.asarray(info["data_bits"], dtype=bool)
+    got = np.asarray(result["bits"]) > 0
+    m = min(len(t), len(got))
+    final_err = int(np.sum(t[:m] != got[:m])) + abs(len(t) - len(got))
+    ct = np.asarray(info["coded_bits"], dtype=bool)
     raw_err = raw_n = 0
-    for idx, v in result["raw"]:
-        if idx < len(t):
+    if len(ct) == len(result["soft"]):
+        for idx, v in result["raw"]:
             raw_n += 1
-            raw_err += int((v > 0) != t[idx])
+            raw_err += int((v > 0) != ct[idx])
+    else:                                   # wrong length decoded -> every bit counts as wrong
+        raw_err = raw_n = max(len(result["raw"]), 1)
     return {
         "final_ber": final_err / len(t),
         "final_errors": final_err,

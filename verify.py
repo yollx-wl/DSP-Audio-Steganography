@@ -60,8 +60,21 @@ f = np.fft.rfftfreq(8192, 1 / 44100)
 check(f"LPF: gain at 10 kHz {20*np.log10(H[np.argmin(abs(f-10000))]):.2f} dB, at 17 kHz "
       f"{20*np.log10(H[np.argmin(abs(f-17000))]):.1f} dB", H[np.argmin(abs(f - 17000))] < 0.01)
 
+# 3b) Error-correcting code + interleaver ----------------------------------------
+from stego.fec import conv_encode, viterbi_decode  # noqa: E402
+from stego.prng import permutation  # noqa: E402
+info_bits = rng.integers(0, 2, 1040)
+coded = conv_encode(info_bits)
+noisy = (2.0 * coded - 1) + 0.6 * rng.standard_normal(len(coded))      # ~5 % raw bit errors
+raw_err = np.mean((noisy > 0) != coded)
+dec = viterbi_decode(noisy, len(info_bits))
+check(f"Viterbi corrects {100 * raw_err:.1f}% raw errors -> {int(np.sum(dec != info_bits))} errors",
+      np.array_equal(dec, info_bits))
+p = permutation("key", "interleave", 5000)
+check("interleaver is a valid permutation", np.array_equal(np.sort(p), np.arange(5000)))
+
 # 4) End-to-end + plots ---------------------------------------------------------
-song, fs = read_wav("samples/song1_stereo_60s.wav")
+song, fs = read_wav("samples/song1_stereo_150s.wav")
 msg = "Verification message"
 stego, info = codec.embed(song, fs, msg, "verify-key")
 attacked = lowpass_fir(mp3_roundtrip(stego, fs), fs)

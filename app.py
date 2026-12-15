@@ -26,7 +26,7 @@ def app_dir():
 
 def default_sample():
     for base in (app_dir(), getattr(sys, "_MEIPASS", "")):
-        p = os.path.join(base, "samples", "song1_stereo_60s.wav")
+        p = os.path.join(base, "samples", "song1_stereo_150s.wav")
         if os.path.exists(p):
             return p
     return ""
@@ -161,7 +161,7 @@ class App(tk.Tk):
         if not os.path.isfile(cover):
             messagebox.showinfo("Cover song", "Cover song not found:\n" + cover +
                                 "\n\nPress 'Browse...' and pick a 16-bit WAV song "
-                                "(samples\\song1_stereo_60s.wav).")
+                                "(samples\\song1_stereo_150s.wav).")
             return
 
         def job():
@@ -271,13 +271,13 @@ class App(tk.Tk):
                                  ("MP3 128 kbps", lambda s: mp3_roundtrip(s, fs, 128)),
                                  ("MP3 128k + LPF 15 kHz", lambda s: lowpass_fir(mp3_roundtrip(s, fs, 128), fs))]:
                 res = codec.extract(attack(y), fs, key)
-                b = codec.ber(info["data_bits"], res)
+                b = codec.ber(info, res)
                 self._write(log, f"{name:<24}{res['offset']:>7}{100 * b['raw_ber']:>9.2f}%"
                                  f"{100 * b['final_ber']:>10.2f}%  {'OK' if res['crc_ok'] else 'FAIL':<5}"
                                  f"{res['message'][:40]!r}")
             self._write(log, "")
-            self._write(log, "raw BER   = errors of single-copy bit decisions (before combining copies)")
-            self._write(log, "final BER = errors after soft-combining all copies (target < 1 %)")
+            self._write(log, "raw BER   = channel errors: single-copy decisions of the sent (coded) bits, before any correction")
+            self._write(log, "final BER = errors after combining copies + Viterbi error correction (target < 1 %)")
             self._write(log, "offset    = time shift found by cross-correlation (MP3 adds ~1105 samples delay)")
         self._run(job)
 
@@ -296,7 +296,7 @@ def selftest():
                          ("mp3_128k", lambda s: mp3_roundtrip(s, fs)),
                          ("mp3+lpf", lambda s: lowpass_fir(mp3_roundtrip(s, fs), fs))]:
         res = codec.extract(attack(y), fs, key)
-        b = codec.ber(info["data_bits"], res)
+        b = codec.ber(info, res)
         good = res["crc_ok"] and res["message"] == msg
         passed &= good
         lines.append(f"{name:<9} offset={res['offset']:<5} BER={100 * b['final_ber']:.2f}%  {'OK' if good else 'FAIL'}")

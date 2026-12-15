@@ -12,5 +12,5 @@ AudioStego_Windows/
 
 # your own songs in samples/ stay local (copyright) - only our generated samples are tracked
 samples/*
-!samples/song1_stereo_60s.wav
+!samples/song1_stereo_150s.wav
 !samples/song2_mono_30s.wav

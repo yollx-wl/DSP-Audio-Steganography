@@ -1,9 +1,9 @@
 """
 Command line interface.
 
-  python cli.py embed    samples/song1_stereo_60s.wav out/stego.wav --key "my key" --msg "Hello DSP"
+  python cli.py embed    samples/song1_stereo_150s.wav out/stego.wav --key "my key" --msg "Hello DSP"
   python cli.py extract  out/stego.wav --key "my key"
-  python cli.py evaluate samples/song1_stereo_60s.wav --key "my key" --msg "Hello DSP"
+  python cli.py evaluate samples/song1_stereo_150s.wav --key "my key" --msg "Hello DSP"
 """
 import argparse
 import os
@@ -40,7 +40,7 @@ def evaluate(cover_path, key, message, out_dir="out", log=print):
     for name, attack in conditions:
         attacked = attack(y)
         res = codec.extract(attacked, fs, key)
-        b = codec.ber(info["data_bits"], res)
+        b = codec.ber(info, res)
         results[name] = (res, b)
         log(f"{name:<22}{res['offset']:>7}{res['sync_t']:>8.1f}{100 * b['raw_ber']:>9.2f}%"
             f"{100 * b['final_ber']:>10.2f}%  {'OK ' if res['crc_ok'] else 'BAD'}  {res['message']!r}")

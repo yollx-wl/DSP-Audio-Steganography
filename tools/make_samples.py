@@ -84,6 +84,6 @@ def song(seconds, bpm, chords, seed, stereo=True):
 if __name__ == "__main__":
     out = os.path.join(os.path.dirname(__file__), "..", "samples")
     os.makedirs(out, exist_ok=True)
-    write_wav(os.path.join(out, "song1_stereo_60s.wav"), song(60, 100, [0, 5, -9, 7], 1), FS)
+    write_wav(os.path.join(out, "song1_stereo_150s.wav"), song(150, 100, [0, 5, -9, 7], 1), FS)
     write_wav(os.path.join(out, "song2_mono_30s.wav"), song(30, 120, [-2, 3, 10, 5], 2, stereo=False), FS)
     print("samples written to", os.path.abspath(out))
