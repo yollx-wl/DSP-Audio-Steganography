@@ -80,7 +80,7 @@ class App(tk.Tk):
         ttk.Label(f, text="Secret message:").grid(row=2, column=0, sticky="nw", pady=4)
         self.msg = tk.Text(f, height=5, wrap="word", font=("Segoe UI", 11))
         self.msg.grid(row=2, column=1, columnspan=2, sticky="ew", padx=6)
-        self.msg.insert("1.0", "Meet me at the DSP lab at 5 pm. مرحبا")
+        self.after(100, self.msg.focus_set)          # start empty, cursor ready to type
         self.count = ttk.Label(f, text="")
         self.count.grid(row=3, column=1, sticky="e")
         self.msg.bind("<KeyRelease>", lambda e: self._update_count())
@@ -155,6 +155,9 @@ class App(tk.Tk):
     def on_hide(self):
         cover, key, out = self.cover.get(), self.key.get(), self.stego_out.get()
         message = self.msg.get("1.0", "end-1c")
+        if not message.strip():
+            messagebox.showinfo("Secret message", "Type the message you want to hide first.")
+            return
         if not os.path.isfile(cover):
             messagebox.showinfo("Cover song", "Cover song not found:\n" + cover +
                                 "\n\nPress 'Browse...' and pick a 16-bit WAV song "
@@ -243,6 +246,9 @@ class App(tk.Tk):
         cover, key = self.cover.get(), self.key.get()
         message = self.msg.get("1.0", "end-1c")
         log = self.eval_log
+        if not message.strip():
+            messagebox.showinfo("Secret message", "Type a message in tab 1 first.")
+            return
         if not os.path.isfile(cover):
             messagebox.showinfo("Cover song", "Pick a cover song in tab 1 first.")
             return
