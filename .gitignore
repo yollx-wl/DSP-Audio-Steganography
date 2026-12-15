@@ -14,3 +14,4 @@ AudioStego_Windows/
 samples/*
 !samples/song1_stereo_150s.wav
 !samples/song2_mono_30s.wav
+to_send/
