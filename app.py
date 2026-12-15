@@ -155,6 +155,11 @@ class App(tk.Tk):
     def on_hide(self):
         cover, key, out = self.cover.get(), self.key.get(), self.stego_out.get()
         message = self.msg.get("1.0", "end-1c")
+        if not os.path.isfile(cover):
+            messagebox.showinfo("Cover song", "Cover song not found:\n" + cover +
+                                "\n\nPress 'Browse...' and pick a 16-bit WAV song "
+                                "(samples\\song1_stereo_60s.wav).")
+            return
 
         def job():
             t = time.time()
@@ -174,6 +179,9 @@ class App(tk.Tk):
 
     def on_save_mp3(self):
         src = self.stego_out.get()
+        if not os.path.isfile(src):
+            messagebox.showinfo("No stego file yet", "Press 'Hide message' first, then save the MP3 copy.")
+            return
 
         def job():
             y, fs = read_wav(src)
@@ -185,6 +193,16 @@ class App(tk.Tk):
 
     def on_recover(self):
         path, key = self.stego_in.get(), self.key2.get()
+        if not os.path.isfile(path):
+            messagebox.showinfo(
+                "No stego file yet",
+                "There is no stego file at:\n" + path + "\n\n"
+                "Go to tab 1 and press 'Hide message' first (it creates this file),\n"
+                "or press 'Browse...' and pick a stego WAV / MP3 file.")
+            return
+        if not key:
+            messagebox.showinfo("Secret key", "Please type the secret key.")
+            return
 
         def job():
             t = time.time()
@@ -225,6 +243,9 @@ class App(tk.Tk):
         cover, key = self.cover.get(), self.key.get()
         message = self.msg.get("1.0", "end-1c")
         log = self.eval_log
+        if not os.path.isfile(cover):
+            messagebox.showinfo("Cover song", "Pick a cover song in tab 1 first.")
+            return
 
         def job():
             self._write(log, "Running... (MP3 encoding takes a few seconds)", clear=True)
