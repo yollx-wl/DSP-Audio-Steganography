@@ -6,7 +6,8 @@ and recovers it **blindly** (only the stego audio + the secret key are needed, n
 The message survives **MP3 128 kbps** compression and a **15 kHz low-pass filter**, with **SNR ≈ 38 dB** (> 35 dB).
 
 ## How to run (one double-click)
-1. Open `dist\AudioStego\` and double-click **`AudioStego.exe`** (no Python needed).
+1. Download **`AudioStego_Windows.zip`** from the **Releases** section of this repository (right side of the page),
+   unzip it and double-click **`AudioStego.exe`** (no Python needed).
 2. Tab **1. Hide message**: the sample song is already selected → type a message and key → **Hide message**.
 3. Tab **2. Recover message**: the stego file and key are filled in → **Recover message**.
    You can also pick the MP3 copy (button *Also save MP3 copy* in tab 1) to show recovery after compression.
