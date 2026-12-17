@@ -15,3 +15,8 @@ samples/*
 !samples/song1_stereo_150s.wav
 !samples/song2_mono_30s.wav
 to_send/
+
+# team-only docs (kept local, not on GitHub)
+TEAM_SPLIT.md
+DEMO_SCRIPT.md
+for_team/
