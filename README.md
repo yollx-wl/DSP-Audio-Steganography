@@ -87,6 +87,7 @@ stego  s[n] = x[n] + ( a·b − λ·<x,u>/N ) · u[n]         (one bit b = ±1 p
 | `stego/codec.py` | framing, ISS embedding, blind extraction, SNR, BER | **Yes** |
 | `stego/crc.py` | CRC-16/CCITT | **Yes** |
 | `stego/fec.py` | convolutional encoder + soft Viterbi decoder | **Yes** |
+| `stego/codec_v1.py` | old format (first release), used only to still decode old stego files | **Yes** |
 | `stego/attacks.py` | windowed-sinc FIR low-pass + convolution (ours); MP3 via `lameenc`/`miniaudio` | FIR: **yes**; MP3 codec: library (attack only) |
 | `stego/wavio.py` | WAV read/write with Python's `wave` module | thin wrapper over standard library |
 | `app.py`, `cli.py` | GUI (Tkinter) and command line | **Yes** |

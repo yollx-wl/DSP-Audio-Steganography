@@ -28,6 +28,7 @@ Blind decoding needs only: stego audio + secret key + the constants below.
 """
 import numpy as np
 
+from . import codec_v1  # old format, only for decoding old files
 from .crc import crc16
 from .fec import coded_length, conv_encode, viterbi_decode
 from .prng import permutation, pn_samples, pn_sequence
@@ -196,7 +197,20 @@ def embed(samples: np.ndarray, fs: int, message: str, key: str,
 
 # ---- decoder (blind: stego + key only) --------------------------------------
 def extract(samples: np.ndarray, fs: int, key: str):
-    """Recover the message. Returns a dict (message, crc_ok, offset, soft values ...)."""
+    """Recover the message (current format v2; falls back to the old v1 format so
+    stego files made with the first release still decode)."""
+    res = _extract_v2(samples, fs, key)
+    res["format"] = 2
+    if not res["crc_ok"]:
+        old = codec_v1.extract(samples, fs, key)
+        if old["crc_ok"]:
+            old["format"] = 1
+            return old
+    return res
+
+
+def _extract_v2(samples: np.ndarray, fs: int, key: str):
+    """Recover a v2 message. Returns a dict (message, crc_ok, offset, soft values ...)."""
     mono = _to_mono(samples)
     n = len(mono)
     u = pn_samples(key, n + LAG_MAX + BIT_LEN, CHIP_SHAPE)

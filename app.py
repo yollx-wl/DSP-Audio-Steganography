@@ -225,7 +225,8 @@ class App(tk.Tk):
             self.after(0, show)
             self._write(self.rec_log, f"CRC-16 check : {'PASSED - message is exact' if found else 'FAILED'}\n"
                                       f"Sync offset  : {res['offset']} samples   (sync score t = {res['sync_t']:.1f})\n"
-                                      f"Length field : {res['length']} bytes      decode time {dt:.2f} s", clear=True)
+                                      f"Length field : {res['length']} bytes      decode time {dt:.2f} s\n"
+                                      f"File format  : {'v1 (made with the old program, before FEC)' if res.get('format') == 1 else 'v2 (current)'}", clear=True)
             self.after(0, lambda: self._plot(res["soft"]))
         self._run(job)
 
