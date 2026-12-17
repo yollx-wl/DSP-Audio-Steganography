@@ -98,7 +98,15 @@ stego  s[n] = x[n] + ( a·b − λ·<x,u>/N ) · u[n]         (one bit b = ±1 p
 Libraries: `numpy` (array arithmetic only — no `numpy.fft`, `numpy.correlate`, `numpy.random` in the solution),
 `lameenc` + `miniaudio` (MP3 encode/decode for the robustness test), `matplotlib` (verification plots only).
 
-**Team members:** _add names and who did which part here._
+**Team members and parts:**
+
+| Member | Part | Files |
+|---|---|---|
+| يوسف محمد عبد المنعم محمد | PRNG (key → seed → ±1 chips, interleaver) | `stego/prng.py` |
+| يوسف محمد وائل طه | Cross-correlation and synchronisation | `stego/xcorr.py`, sync part of `stego/codec.py` |
+| جنى محمد هاني حمدي | Embedding (spread spectrum, CRC) | `embed` in `stego/codec.py`, `stego/crc.py` |
+| عبدالرحمن تامر نصر سالم | Extraction and error correction (Viterbi) | `extract` in `stego/codec.py`, `stego/fec.py` |
+| معاذ احمد محمد عزمي | Evaluation, attacks (FIR LPF, MP3), GUI and executable | `stego/attacks.py`, `verify.py`, `app.py`, `cli.py`, `build_exe.bat` |
 
 ## Parameters (shared by encoder and decoder)
 `CHIP_SHAPE=(1,1,-1,-1)`, `CHIPS_PER_BIT=576` (N = 2304 samples/bit), `SYNC_BITS=32`, `HEADER_BITS=8` (×4 long),
