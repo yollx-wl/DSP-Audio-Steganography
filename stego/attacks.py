@@ -40,6 +40,7 @@ def lowpass_fir(samples: np.ndarray, fs: int, cutoff: float = 15000.0) -> np.nda
 
 
 def mp3_roundtrip(samples: np.ndarray, fs: int, kbps: int = 128) -> np.ndarray:
+    """Robustness attack: encode to MP3 and decode back, in memory (no MP3 file is written)."""
     import lameenc
     import miniaudio
     x = np.asarray(samples, dtype=np.int16)
@@ -54,14 +55,3 @@ def mp3_roundtrip(samples: np.ndarray, fs: int, kbps: int = 128) -> np.ndarray:
                            nchannels=ch, sample_rate=fs)
     y = np.frombuffer(dec.samples, dtype=np.int16).reshape(-1, ch).copy()
     return y[:, 0] if x.ndim == 1 else y
-
-
-def mp3_bytes(samples: np.ndarray, fs: int, kbps: int = 128) -> bytes:
-    import lameenc
-    x = np.asarray(samples, dtype=np.int16)
-    enc = lameenc.Encoder()
-    enc.set_bit_rate(kbps)
-    enc.set_in_sample_rate(fs)
-    enc.set_channels(1 if x.ndim == 1 else x.shape[1])
-    enc.set_quality(2)
-    return bytes(enc.encode(np.ascontiguousarray(x).tobytes()) + enc.flush())

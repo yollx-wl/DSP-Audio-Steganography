@@ -2,8 +2,9 @@
 Audio Steganography GUI (Tkinter) - entry point of the Windows executable.
 
 Tab 1  Hide     : cover WAV + message + key  -> stego WAV (+ SNR)
-Tab 2  Recover  : stego WAV/MP3 + key        -> message (blind, no original needed)
+Tab 2  Recover  : stego WAV + key            -> message (blind, no original needed)
 Tab 3  Evaluate : full report: SNR + BER after MP3 128 kbps and 15 kHz low-pass
+                  (MP3 is only the robustness attack inside this report - all files are WAV)
 """
 import os
 import sys
@@ -15,8 +16,8 @@ from tkinter import filedialog, messagebox, ttk
 import numpy as np
 
 from stego import codec
-from stego.attacks import lowpass_fir, mp3_bytes, mp3_roundtrip
-from stego.wavio import read_audio, read_wav, write_wav
+from stego.attacks import lowpass_fir, mp3_roundtrip
+from stego.wavio import read_wav, write_wav
 
 
 def app_dir():
@@ -89,7 +90,6 @@ class App(tk.Tk):
         bar = ttk.Frame(f)
         bar.grid(row=5, column=1, sticky="w", pady=8)
         ttk.Button(bar, text="Hide message", command=self.on_hide).pack(side="left")
-        ttk.Button(bar, text="Also save MP3 (128 kbps) copy", command=self.on_save_mp3).pack(side="left", padx=8)
         self.hide_log = tk.Text(f, height=14, font=("Consolas", 10))
         self.hide_log.grid(row=6, column=0, columnspan=3, sticky="nsew")
         f.rowconfigure(6, weight=1)
@@ -98,8 +98,7 @@ class App(tk.Tk):
     def _recover_tab(self, nb):
         f = ttk.Frame(nb, padding=12)
         f.columnconfigure(1, weight=1)
-        self._file_row(f, 0, "Stego audio (WAV or MP3):", self.stego_in,
-                       types=(("Audio", "*.wav *.mp3"),))
+        self._file_row(f, 0, "Stego WAV:", self.stego_in)
         ttk.Label(f, text="Secret key:").grid(row=1, column=0, sticky="w", pady=4)
         ttk.Entry(f, textvariable=self.key2).grid(row=1, column=1, sticky="ew", padx=6)
         ttk.Button(f, text="Recover message", command=self.on_recover).grid(row=2, column=1, sticky="w", pady=8)
@@ -184,20 +183,6 @@ class App(tk.Tk):
             self.after(0, lambda: (self.stego_in.set(out), self.key2.set(key)))
         self._run(job)
 
-    def on_save_mp3(self):
-        src = self.stego_out.get()
-        if not os.path.isfile(src):
-            messagebox.showinfo("No stego file yet", "Press 'Hide message' first, then save the MP3 copy.")
-            return
-
-        def job():
-            y, fs = read_wav(src)
-            dst = os.path.splitext(src)[0] + "_128k.mp3"
-            with open(dst, "wb") as fh:
-                fh.write(mp3_bytes(y, fs, 128))
-            self._write(self.hide_log, f"MP3 copy   : {dst}  (try recovering from it in tab 2)")
-        self._run(job)
-
     def on_recover(self):
         path, key = self.stego_in.get(), self.key2.get()
         if not os.path.isfile(path):
@@ -205,7 +190,10 @@ class App(tk.Tk):
                 "No stego file yet",
                 "There is no stego file at:\n" + path + "\n\n"
                 "Go to tab 1 and press 'Hide message' first (it creates this file),\n"
-                "or press 'Browse...' and pick a stego WAV / MP3 file.")
+                "or press 'Browse...' and pick a stego WAV file.")
+            return
+        if os.path.splitext(path)[1].lower() != ".wav":
+            messagebox.showinfo("WAV only", "Please pick a stego WAV file (.wav).")
             return
         if not key:
             messagebox.showinfo("Secret key", "Please type the secret key.")
@@ -213,7 +201,7 @@ class App(tk.Tk):
 
         def job():
             t = time.time()
-            y, fs = read_audio(path)
+            y, fs = read_wav(path)
             res = codec.extract(y, fs, key)
             dt = time.time() - t
             found = res["crc_ok"]

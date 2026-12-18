@@ -11,7 +11,7 @@ import time
 
 from stego import codec
 from stego.attacks import lowpass_fir, mp3_roundtrip
-from stego.wavio import read_audio, read_wav, write_wav
+from stego.wavio import read_wav, write_wav
 
 
 def evaluate(cover_path, key, message, out_dir="out", log=print):
@@ -65,7 +65,7 @@ def main():
         write_wav(a.out, y, fs)
         print(f"Saved {a.out}   SNR = {info['snr_db']:.2f} dB   copies = {info['copies']}")
     elif a.cmd == "extract":
-        y, fs = read_audio(a.stego)
+        y, fs = read_wav(a.stego)
         res = codec.extract(y, fs, a.key)
         print(f"Recovered message: {res['message']}")
         print(f"CRC check: {'OK' if res['crc_ok'] else 'FAILED'}   offset = {res['offset']}")

@@ -1,6 +1,5 @@
-"""Basic audio loading / saving (allowed library use: Python's built-in `wave`,
-plus `miniaudio` only to *read* MP3 files for the robustness demo)."""
-import os
+"""Basic audio loading / saving: 16-bit PCM WAV only (allowed library use:
+Python's built-in `wave`)."""
 import wave
 
 import numpy as np
@@ -27,12 +26,3 @@ def write_wav(path: str, samples: np.ndarray, fs: int):
         w.setframerate(int(fs))
         w.writeframes(samples.astype("<i2").tobytes())
 
-
-def read_audio(path: str):
-    """WAV or MP3 -> (int16 [n, ch], fs)."""
-    if os.path.splitext(path)[1].lower() == ".mp3":
-        import miniaudio
-        dec = miniaudio.decode_file(path, output_format=miniaudio.SampleFormat.SIGNED16)
-        data = np.frombuffer(dec.samples, dtype=np.int16).reshape(-1, dec.nchannels)
-        return data.copy(), dec.sample_rate
-    return read_wav(path)

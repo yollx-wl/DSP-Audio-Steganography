@@ -5,12 +5,14 @@ Hides a short text message (up to 128 bytes, UTF-8, so Arabic works too) inside 
 and recovers it **blindly** (only the stego audio + the secret key are needed, not the original song).
 The message survives **MP3 128 kbps** compression and a **15 kHz low-pass filter**, with **SNR ≈ 38 dB** (> 35 dB).
 
+**Input and output files are WAV only** (16-bit PCM), as the project asks. MP3 compression is used only inside the
+robustness report, as the attack the stego WAV must survive (encoded and decoded in memory, no MP3 file is made).
+
 ## How to run (one double-click)
 1. Download **`AudioStego_Windows.zip`** from the **Releases** section of this repository (right side of the page),
    unzip it and double-click **`AudioStego.exe`** (no Python needed).
 2. Tab **1. Hide message**: the sample song is already selected → type a message and key → **Hide message**.
-3. Tab **2. Recover message**: the stego file and key are filled in → **Recover message**.
-   You can also pick the MP3 copy (button *Also save MP3 copy* in tab 1) to show recovery after compression.
+3. Tab **2. Recover message**: the stego WAV and key are filled in → **Recover message**.
 4. Tab **3. Quality & robustness report**: one click → SNR + BER after MP3 128k, LPF 15 kHz, and both together.
 
 ### From source (Python 3.10+)
